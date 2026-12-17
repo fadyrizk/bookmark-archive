@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bookmark Archive</title>
+<!-- X's media servers refuse requests that carry another site as referrer,
+     which stopped X-hosted videos from playing. -->
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500&display=swap">
+<style>
+  /* Micrographics minimal: one pale line color on black, mono readouts,
+     hairline strokes, capsule chips, big condensed numerals. */
+  :root { --bg:#000000; --ink:#ffffff; --dim:rgba(255,255,255,.58);
+          --line:rgba(255,255,255,.26); --soft:rgba(255,255,255,.07);
+          --hot:#ffffff; --err:#e2876f;
+          --mono: ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+          --sans:"Space Grotesk",-apple-system,BlinkMacSystemFont,system-ui,"Helvetica Neue",sans-serif;
+          --num: "DIN Condensed","Barlow Condensed","Arial Narrow",var(--mono); }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#ffffff; --ink:#000000; --dim:rgba(0,0,0,.6);
+            --line:rgba(0,0,0,.24); --soft:rgba(0,0,0,.05); --hot:#000; } }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:12px/1.5 var(--mono); letter-spacing:.01em;
+         padding-bottom:env(safe-area-inset-bottom); }
+  ::selection { background:var(--ink); color:var(--bg); }
+  button { font-family:var(--mono); }
+  .lbl { text-transform:uppercase; letter-spacing:.08em; font-size:10px; color:var(--dim); }
+
+  /* ---------- header ---------- */
+  header { position:sticky; top:0; z-index:5; background:var(--bg);
+           padding:12px 14px 8px; border-bottom:1px solid var(--line); }
+  .bar { display:flex; align-items:baseline; justify-content:space-between;
+         gap:10px; margin-bottom:10px; }
+  .brand { text-transform:uppercase; letter-spacing:.08em; font-size:11px; line-height:1.35; }
+  .brand b { display:block; font:400 30px/0.9 var(--num); color:var(--ink);
+             letter-spacing:.04em; margin:0; }
+  .brand span { color:var(--dim); font-size:10px; }
+  .brand span::before { content:"+ "; }
+  .readout { text-align:right; text-transform:uppercase; }
+  .readout { white-space:nowrap; }
+  .readout .lbl { display:inline; margin-right:.15em; font:400 30px/0.9 var(--num);
+                  letter-spacing:.02em; color:var(--dim); }
+  #stats { font:400 30px/0.9 var(--num); letter-spacing:.02em; color:var(--ink);
+           font-variant-numeric:tabular-nums; }
+  .row1 { display:flex; gap:8px; align-items:center; }
+  input[type=search], .addrow input {
+         flex:1; min-width:0; padding:9px 14px; font:16px var(--mono);
+         border-radius:999px; border:1px solid var(--line);
+         background:transparent; color:var(--ink); outline:none; }
+  input::placeholder { color:var(--dim); text-transform:uppercase; letter-spacing:.02em; font-size:12px; word-spacing:-.15em; }
+  input:focus { border-color:var(--ink); }
+  #tagbtn { flex:none; padding:8px 14px; border-radius:999px; font-size:11px;
+            text-transform:uppercase; letter-spacing:.08em;
+            border:1px solid var(--ink); background:transparent; color:var(--ink); cursor:pointer; }
+  #tagbtn::before { content:"\25CB  "; }
+  #chips, #tagchips { display:flex; gap:6px; overflow-x:auto; align-items:center;
+                      padding:8px 0 0; scrollbar-width:none; }
+  #chips::-webkit-scrollbar, #tagchips::-webkit-scrollbar { display:none; }
+  #chips::before, #tagchips::before { flex:none; font-size:10px; color:var(--dim);
+                      letter-spacing:.08em; width:44px; }
+  #chips::before { content:"DIR //"; }
+  #tagchips::before { content:"TAG //"; }
+  #tagsel, #tagopts { display:contents; }
+  /* While finding a tag, wrap the row so the matches are all visible. */
+  #tagchips:has(#tagq:not(:placeholder-shown)) { flex-wrap:wrap; max-height:40vh;
+          overflow-y:auto; row-gap:6px; }
+  #tagq { flex:none; width:120px; padding:4px 12px; font:12px var(--mono);
+          border-radius:999px; border:1px dashed var(--ink); background:transparent;
+          color:var(--ink); outline:none; transition:width .2s; }
+  #tagq:focus { width:170px; border-style:solid; }
+  #tagq::placeholder { font-size:11px; }
+  .chip.clear { border-style:dashed; color:var(--dim); }
+  .chip.none { border:0; color:var(--dim); cursor:default; }
+  .chip { flex:none; padding:4px 11px; border-radius:999px; font:11px var(--mono);
+          text-transform:uppercase; letter-spacing:.06em;
+          border:1px solid var(--line); background:transparent;
+          color:var(--ink); cursor:pointer; }
+  .chip:hover { border-color:var(--ink); }
+  .chip.on { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+  .chip small { color:var(--dim); margin-left:6px; font-size:10px; }
+  .chip.on small { color:inherit; opacity:.65; }
+  #rule { color:var(--dim); font-size:11px; padding:6px 0 0; }
+  #rule:empty { display:none; }
+  #rule::before { content:"RULE : "; letter-spacing:.08em; }
+
+  /* ---------- grid ---------- */
+  main { display:flex; gap:10px; align-items:flex-start; padding:14px; }
+  @media (min-width:900px) { main { gap:12px; } }
+  main .col { flex:1 1 0; min-width:0; }
+  .card { position:relative; break-inside:avoid; margin:0 0 10px; background:transparent;
+          border:1px solid var(--line); border-radius:2px; cursor:pointer; }
+  .card:hover { border-color:var(--ink); }
+  .card img, .card video { width:100%; display:block; background:var(--soft);
+          border-bottom:1px solid var(--line); }
+  .card .t { padding:8px 10px 10px; }
+  .card .h { display:flex; justify-content:space-between; gap:6px; color:var(--dim);
+             font-size:10px; text-transform:uppercase; letter-spacing:.06em; margin-bottom:5px; }
+  .card .h i { font-style:normal; opacity:.75; }
+  .card .x { font:400 13.5px/1.45 var(--sans); letter-spacing:0; display:-webkit-box; -webkit-line-clamp:4;
+             -webkit-box-orient:vertical; overflow:hidden; }
+  .card .ct { display:flex; flex-wrap:wrap; gap:4px; margin-top:8px; }
+  .card .ct span { font-size:9.5px; color:var(--dim); border:1px solid var(--line);
+                   border-radius:999px; padding:1px 7px; text-transform:uppercase;
+                   letter-spacing:.06em; }
+  #more { display:block; margin:10px auto 34px; padding:9px 20px;
+          border-radius:999px; border:1px solid var(--ink); font-size:11px;
+          text-transform:uppercase; letter-spacing:.1em;
+          background:transparent; color:var(--ink); cursor:pointer; }
+  #more::before { content:"[+]  "; }
+  #more:hover, #tagbtn:hover { background:var(--ink); color:var(--bg); }
+  #more[hidden] { display:none; }
+  #empty { text-align:center; color:var(--dim); padding:80px 20px;
+           text-transform:uppercase; letter-spacing:.1em; font-size:11px; }
+
+  /* ---------- dialogs ---------- */
+  dialog { width:min(560px,100vw); max-height:92vh; padding:0;
+           border:1px solid var(--line); border-radius:4px;
+           background:var(--bg); color:var(--ink); font-family:var(--mono); }
+  dialog::backdrop { background:rgba(0,0,0,.72); }
+  dialog .body { padding:14px 16px 20px; }
+  .dhead { display:flex; justify-content:space-between; align-items:center;
+           border-bottom:1px solid var(--line); padding-bottom:8px; margin-bottom:12px;
+           font-size:10px; color:var(--dim); text-transform:uppercase; letter-spacing:.08em; }
+  .close { flex:none; white-space:nowrap; background:none; border:1px solid var(--line); border-radius:999px;
+           color:var(--ink); font-size:11px; padding:3px 10px; cursor:pointer;
+           text-transform:uppercase; letter-spacing:.08em; }
+  .close:hover { border-color:var(--ink); }
+  .dhead #pid { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dnav { display:flex; gap:6px; flex:none; }
+  .dnav .close:disabled { opacity:.35; cursor:default; }
+  .dnav .close:hover:not(:disabled) { border-color:var(--ink); }
+  #who { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); }
+  #txt { white-space:pre-wrap; margin:8px 0 12px; font:400 15.5px/1.55 var(--sans); letter-spacing:0; }
+  dialog img, dialog video { width:100%; display:block; border:1px solid var(--line); margin-bottom:6px; }
+  dialog .tags { margin-top:12px; display:flex; flex-wrap:wrap; gap:6px; }
+  dialog .tag { display:inline-flex; align-items:center; gap:4px; font-size:10.5px;
+                color:var(--ink); border:1px solid var(--line); border-radius:999px;
+                padding:3px 9px; text-transform:uppercase; letter-spacing:.06em; }
+  dialog .tag.person { border-style:dashed; color:var(--dim); text-transform:none; }
+  dialog .tag button { background:none; border:0; color:var(--dim); font-size:13px;
+                       line-height:1; padding:0 0 0 3px; cursor:pointer; }
+  dialog .tag button:hover { color:var(--ink); }
+  dialog a { color:var(--ink); text-transform:uppercase; letter-spacing:.08em; font-size:11px;
+             text-decoration:none; border-bottom:1px solid var(--line); }
+  dialog a::after { content:"  \2197"; }
+  .addrow { display:flex; gap:6px; margin-top:12px; }
+  .btn { padding:7px 13px; border-radius:999px; border:1px solid var(--line);
+         background:transparent; color:var(--ink); font-size:11px; cursor:pointer;
+         text-transform:uppercase; letter-spacing:.07em; }
+  .btn:hover { border-color:var(--ink); }
+  .btn.primary { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+  .btn:disabled { opacity:.4; cursor:default; }
+  #tm h3 { margin:2px 0 10px; font:400 40px/0.95 var(--num); letter-spacing:.03em;
+           text-transform:uppercase; }
+  #tm .note { color:var(--dim); font-size:11px; margin:8px 0; }
+  #tm .err { color:var(--err); font-size:11px; margin:8px 0; }
+  #tm .err::before { content:"ERROR : "; }
+  #tmstatus { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; margin:0 0 12px;
+              font-size:11px; text-transform:uppercase; letter-spacing:.06em; }
+  #tmstatus dt { color:var(--dim); }
+  #tmstatus dt::after { content:" :"; }
+  #tmstatus dd { margin:0; }
+  .meter { height:6px; border:1px solid var(--line); border-radius:999px; margin:4px 0 12px; overflow:hidden; }
+  .meter i { display:block; height:100%; background:var(--ink); width:0; transition:width .4s; }
+  .trow { border-top:1px solid var(--line); padding:10px 0; }
+  .trow .top { display:flex; align-items:baseline; gap:8px; }
+  .trow .nm { flex:1; text-transform:uppercase; letter-spacing:.06em; font-size:12px; }
+  .trow .nm::before { content:"\25CB  "; color:var(--dim); }
+  .trow .ct2 { font:400 22px/1 var(--num); font-variant-numeric:tabular-nums; }
+  .trow .ct2 small { font:10px var(--mono); color:var(--dim); margin-left:6px;
+                     text-transform:uppercase; letter-spacing:.06em; }
+  .trow textarea { width:100%; margin-top:8px; font:12px var(--mono); padding:7px 10px;
+                   border-radius:4px; border:1px solid var(--line);
+                   background:transparent; color:var(--ink); }
+  .trow .acts { display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; }
+  .trow .acts .btn { padding:4px 10px; font-size:10px; }
+  .actrow { display:flex; justify-content:space-between; align-items:center;
+            gap:10px; margin-top:14px; }
+  .btn.warn:hover { border-color:var(--err); color:var(--err); }
+  #cf { width:min(380px,92vw); }
+  #cf .big { font:400 34px/0.95 var(--num); text-transform:uppercase; letter-spacing:.03em;
+             margin:4px 0 10px; }
+  #cf p { color:var(--dim); font-size:12px; margin:0 0 16px; }
+  #cf .row { display:flex; gap:8px; justify-content:flex-end; }
+  .chip.ghost { border-style:dashed; color:var(--dim); }
+  /* TAG row: label, find box and selected tags stay put; only suggestions scroll. */
+  #tagchips { overflow:visible; flex-wrap:wrap; row-gap:6px; }
+  #tagchips > #tagsel { display:flex; flex:none; flex-wrap:wrap; gap:6px; max-width:100%; }
+  #tagchips > #tagsel:empty { display:none; }
+  #tagchips > #tagopts { display:flex; flex:1 1 140px; min-width:140px; gap:6px; overflow-x:auto;
+                    scrollbar-width:none; }
+  #tagchips > #tagsel::-webkit-scrollbar, #tagchips > #tagopts::-webkit-scrollbar { display:none; }
+  #tagchips:has(#tagq:not(:placeholder-shown)) { flex-wrap:wrap; max-height:none; overflow:visible; }
+  #tagchips:has(#tagq:not(:placeholder-shown)) > #tagopts { flex-wrap:wrap; max-height:40vh;
+                    overflow-y:auto; row-gap:6px; }
+  #sugg { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand"><b>BOOKMARK_ARCHIVE</b></div>
+    <div class="readout"><span class="lbl">INDEX /</span><span id="stats">0000</span></div>
+  </div>
+  <div class="row1">
+    <input id="q" type="search" placeholder="Search: posts, people, tags">
+    <button id="tagbtn">Tags</button>
+  </div>
+  <div id="chips"></div>
+  <div id="tagchips"><input id="tagq" type="search" placeholder="+ Find tag"
+    autocomplete="off" enterkeyhint="done" aria-label="Find a tag"><span id="tagsel"></span><span id="tagopts"></span></div>
+  <div id="rule"></div>
+</header>
+<main id="grid"></main>
+<div id="empty" hidden>No signal // nothing here yet</div>
+<button id="more" hidden>Load more</button>
+
+<dialog id="dlg"><div class="body">
+  <div class="dhead"><span id="pid">Post</span>
+    <span class="dnav"><button class="close" id="prev" aria-label="Previous post">‹ Prev</button><button class="close" id="next" aria-label="Next post">Next ›</button><button class="close" id="x" aria-label="Close">Close ×</button></span></div>
+  <div id="who"></div>
+  <div id="txt"></div>
+  <div id="med"></div>
+  <div class="tags" id="tg"></div>
+  <div class="addrow">
+    <input id="addtag" list="taglist" placeholder="+ Add tag" autocomplete="off"
+           enterkeyhint="done">
+    <button class="btn" id="addtagbtn">Add</button>
+  </div>
+  <datalist id="taglist"></datalist>
+  <div class="actrow">
+    <a id="orig" target="_blank" rel="noopener noreferrer">Open on X</a>
+    <button class="btn warn" id="hidebtn">Hide post</button>
+  </div>
+</div></dialog>
+
+<dialog id="tm"><div class="body">
+  <div class="dhead"><span>Tag_index // Engine</span>
+    <button class="close" id="tmx" aria-label="Close">Close ×</button></div>
+  <h3>Tags</h3>
+  <dl id="tmstatus"></dl>
+  <div class="meter" id="meter" hidden><i></i></div>
+  <div id="tmerr" class="err" hidden></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap">
+    <button class="btn primary" id="runnew">Tag new posts</button>
+    <button class="btn" id="runall">Re-tag everything</button>
+    <button class="btn" id="runstop" hidden>Stop</button>
+  </div>
+  <div class="addrow">
+    <input id="newtag" placeholder="+ New tag, e.g. design"
+           autocomplete="off" enterkeyhint="done">
+    <button class="btn" id="newtagbtn">Add</button>
+  </div>
+  <p class="note">
+    <button class="btn" id="suggbtn">✳ Suggest tags from my posts</button>
+  </p>
+  <div id="sugg"></div>
+  <p class="note">"Tag new posts" only covers posts that haven't been tagged.
+    When you add a tag, tap its "Score all posts" to apply it to older posts.</p>
+  <div id="tlist"></div>
+</div></dialog>
+
+<dialog id="cf"><div class="body">
+  <div class="dhead"><span id="cfhead">Confirm // Hide</span></div>
+  <div class="big" id="cftitle">Hide this post?</div>
+  <p id="cftext"></p>
+  <div class="row">
+    <button class="btn" id="cfno">Cancel</button>
+    <button class="btn primary" id="cfyes">Hide</button>
+  </div>
+</div></dialog>
+
+<script>
+const PAGE = 60;
+const st = { folder: null, sub: null, tags: [], hidden: false, q: "", offset: 0, busy: false };
+let counts = { posts: 0, hidden: 0 };
+let current = null;   // post open in the detail view
+const api = async (method, url, body) => {
+  const r = await fetch(url, { method, headers: { "Content-Type": "application/json" },
+                               body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || `Error ${r.status}`);
+  return data;
+};
+const enc = encodeURIComponent;
+const $ = (id) => document.getElementById(id);
+
+// All post text is untrusted. Build DOM with textContent only, never innerHTML.
+function el(tag, props = {}, kids = []) {
+  const n = document.createElement(tag);
+  Object.assign(n, props);
+  kids.forEach((k) => n.append(k));
+  return n;
+}
+
+// Grid: cards fill rows left to right (N°1, N°2 ... across), stacked in
+// columns so each column keeps its own heights (masonry look).
+const grid = { cards: [], cols: [] };
+function colCount() { return innerWidth >= 1500 ? 6 : innerWidth >= 1200 ? 5 : innerWidth >= 900 ? 4 : innerWidth >= 600 ? 3 : 2; }
+function gridLayout() {
+  const n = colCount();
+  grid.cols = Array.from({ length: n }, () => el("div", { className: "col" }));
+  grid.cards.forEach((c, i) => grid.cols[i % n].append(c));
+  $("grid").replaceChildren(...grid.cols);
+}
+function gridAdd(c) {
+  if (grid.cols.length !== colCount()) gridLayout();
+  grid.cols[grid.cards.length % grid.cols.length].append(c);
+  grid.cards.push(c);
+}
+function gridClear() { grid.cards = []; gridLayout(); }
+function gridRemove(c) { grid.cards = grid.cards.filter((x) => x !== c); gridLayout(); }
+addEventListener("resize", () => { if (colCount() !== grid.cols.length) gridLayout(); });
+
+function mediaEl(m, full) {
+  if (m.kind === "photo") {
+    const i = el("img", { src: m.src, loading: "lazy", alt: "" });
+    return i;
+  }
+  // Sound on in the detail view; grid previews stay muted.
+  const v = el("video", { src: m.src, controls: !!full, muted: !full,
+                          playsInline: true, preload: "metadata" });
+  if (m.kind === "animated_gif") { v.autoplay = true; v.loop = true; }
+  return v;
+}
+
+function card(p) {
+  const c = el("div", { className: "card" });
+  if (p.media[0]) c.append(mediaEl(p.media[0], false));
+  c.append(el("div", { className: "t" }, [
+    el("div", { className: "h" }, [el("span", { textContent: "@" + p.handle }),
+      el("i", { textContent: "N°" + String(p._n).padStart(4, "0") })]),
+    el("div", { className: "x", textContent: p.text }),
+  ]));
+  const topics = p.tags.filter((x) => x.kind === "topic").slice(0, 3);
+  if (topics.length) c.querySelector(".t").append(el("div", { className: "ct" },
+    topics.map((x) => el("span", { textContent: x.name }))));
+  c._post = p;
+  c.onclick = () => openPost(p);
+  return c;
+}
+
+function openPost(p) {
+  if (current && current !== p) flushDirty();  // redraw the card we're leaving if its tags changed
+  current = p;
+  $("who").textContent = `${p.name} @${p.handle}`;
+  $("txt").textContent = p.text;
+  $("med").replaceChildren(...p.media.map((m) => mediaEl(m, true)));
+  $("pid").textContent = `Post : N°${String(p._n).padStart(4, "0")}`;
+  renderPostTags();
+  $("addtag").value = "";
+  $("orig").href = p.url;
+  $("hidebtn").textContent = st.hidden ? "Unhide post" : "Hide post";
+  navState();
+  if (!$("dlg").open) $("dlg").showModal();
+}
+function renderPostTags() {
+  const p = current;
+  const kids = [];
+  if (p.folder) kids.push(el("span", { className: "tag",
+    textContent: "DIR : " + p.folder + (p.subfolder ? " / " + p.subfolder : "") }));
+  p.tags.forEach((x) => {
+    const rm = el("button", { textContent: "×", ariaLabel: "Remove " + x.name });
+    rm.onclick = async (e) => {
+      e.stopPropagation();
+      p.tags = await api("DELETE", `/api/posts/${enc(p.id)}/tags/${enc(x.name)}`);
+      renderPostTags(); dirty = true;
+    };
+    kids.push(el("span", { className: "tag" + (x.kind === "person" ? " person" : "") },
+      [x.name, rm]));
+  });
+  $("tg").replaceChildren(...kids);
+}
+async function addPostTag() {
+  const v = $("addtag").value.trim();
+  if (!v || !current) return;
+  current.tags = await api("POST", `/api/posts/${enc(current.id)}/tags`, { tag: v });
+  $("addtag").value = "";
+  renderPostTags(); dirty = true;
+}
+$("addtagbtn").onclick = addPostTag;
+$("addtag").addEventListener("keydown", (e) => { if (e.key === "Enter") addPostTag(); });
+let dirty = false;  // tags changed in the detail view: refresh chips on close
+$("dlg").addEventListener("close", flushDirty);
+function flushDirty() {
+  if (!dirty) return;
+  dirty = false; loadTags();
+  // Redraw just this card's tags in place.
+  const i = grid.cards.findIndex((c) => c._post === current);
+  if (i >= 0) { const nc = card(current); grid.cards[i].replaceWith(nc); grid.cards[i] = nc; }
+}
+$("x").onclick = () => $("dlg").close();
+const navList = () => grid.cards.map((c) => c._post);
+const navCanMore = () => !$("more").hidden;
+async function navMore() { if (!navCanMore()) return false; await load(false); return true; }
+
+// ----- browse posts inside the open modal: buttons, arrow keys, swipe -----
+async function step(d) {
+  let list = navList(), i = list.indexOf(current);
+  if (i < 0) return;
+  if (d > 0 && i + 1 >= list.length && await navMore()) list = navList();
+  const p = list[i + d];
+  if (p) { $("dlg").querySelector(".body").scrollTop = 0; $("dlg").scrollTop = 0; openPost(p); }
+}
+function navState() {
+  const list = navList(), i = list.indexOf(current);
+  $("prev").disabled = i <= 0;
+  $("next").disabled = i < 0 || (i + 1 >= list.length && !navCanMore());
+}
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+document.addEventListener("keydown", (e) => {
+  if (!$("dlg").open || ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+  if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
+  if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
+});
+let touch = null;
+$("dlg").addEventListener("touchstart", (e) => {
+  const t = e.touches[0]; touch = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+}, { passive: true });
+$("dlg").addEventListener("touchend", (e) => {
+  if (!touch || e.target.closest("video, input, textarea")) { touch = null; return; }
+  const t = e.changedTouches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y;
+  touch = null;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
+});
+
+$("dlg").addEventListener("click", (e) => {
+  if (e.target === $("dlg")) $("dlg").close();
+});
+
+async function load(reset) {
+  if (st.busy) return;
+  st.busy = true;
+  if (reset) { st.offset = 0; gridClear(); }
+  const u = new URLSearchParams({ limit: PAGE, offset: st.offset });
+  if (st.folder) u.set("folder", st.folder);
+  if (st.sub) u.set("sub", st.sub);
+  st.tags.forEach((t) => u.append("tag", t));
+  if (st.hidden) u.set("hidden", "true");
+  if (st.q) u.set("q", st.q);
+  const rows = await (await fetch("/api/posts?" + u)).json();
+  rows.forEach((p, i) => { p._n = st.offset + i + 1; gridAdd(card(p)); });
+  st.offset += rows.length;
+  $("more").hidden = rows.length < PAGE;
+  $("empty").hidden = st.offset > 0;
+  st.busy = false;
+}
+
+async function loadFolders() {
+  const fs = await (await fetch("/api/folders")).json();
+  const chips = [];
+  const mk = (label, n, on, fn) => {
+    const c = el("button", { className: "chip" + (on ? " on" : "") },
+      [label, el("small", { textContent: n ?? "" })]);
+    c.onclick = fn;
+    return c;
+  };
+  chips.push(mk("All", null, !st.folder && !st.hidden, () => pick(null, null)));
+  fs.forEach((f) => {
+    chips.push(mk(f.name, f.count, st.folder === f.name && !st.sub,
+      () => pick(f.name, null)));
+    if (st.folder === f.name) {
+      f.subs.forEach((s) => chips.push(mk("· " + s.name, s.count,
+        st.sub === s.name, () => pick(f.name, s.name))));
+    }
+  });
+  if (counts.hidden || st.hidden) {
+    const h = mk("Hidden", counts.hidden, st.hidden, () => {
+      st.hidden = !st.hidden; st.folder = st.sub = null; loadFolders(); load(true);
+    });
+    h.classList.add("ghost");
+    chips.push(h);
+  }
+  $("chips").replaceChildren(...chips);
+  const cur = fs.find((f) => f.name === st.folder);
+  $("rule").textContent = cur && cur.rule ? cur.rule : "";
+}
+
+function pick(f, s) { st.hidden = false; st.folder = f; st.sub = s; loadFolders(); load(true); }
+
+// ----- hide / unhide with a confirmation modal -----
+function confirmBox(head, title, text, yes) {
+  $("cfhead").textContent = head; $("cftitle").textContent = title;
+  $("cftext").textContent = text; $("cfyes").textContent = yes;
+  $("cf").showModal();
+  return new Promise((res) => {
+    const done = (v) => { $("cf").close(); res(v); };
+    $("cfyes").onclick = () => done(true);
+    $("cfno").onclick = () => done(false);
+    $("cf").oncancel = () => res(false);
+  });
+}
+$("hidebtn").onclick = async () => {
+  const p = current, unhide = st.hidden;
+  const ok = await confirmBox(
+    unhide ? "Confirm // Unhide" : "Confirm // Hide",
+    unhide ? "Unhide this post?" : "Hide this post?",
+    unhide ? `@${p.handle}'s post goes back into your archive views.`
+           : `@${p.handle}'s post moves to the Hidden list. Nothing is deleted, and you can unhide it any time.`,
+    unhide ? "Unhide" : "Hide");
+  if (!ok) return;
+  try {
+    await api("POST", `/api/posts/${enc(p.id)}/${unhide ? "unhide" : "hide"}`);
+  } catch (e) {
+    await confirmBox("Error // Not saved", unhide ? "Couldn't unhide" : "Couldn't hide",
+      e.message === "Not Found" || e.message === "Method Not Allowed"
+        ? "The server is running older code. Restart it in Terminal (Ctrl+C, then start it again) and try again."
+        : e.message, "OK");
+    return;
+  }
+  dirty = false;
+  $("dlg").close();
+  const gone = grid.cards.find((c) => c._post === p);
+  if (gone) gridRemove(gone);
+  st.offset = Math.max(0, st.offset - 1);
+  await refreshCounts();
+  loadFolders(); loadTags();
+  $("empty").hidden = grid.cards.length > 0;
+};
+async function refreshCounts() {
+  counts = await api("GET", "/api/stats");
+  $("stats").textContent = String(counts.posts).padStart(4, "0");
+}
+
+let tagData = { topics: [], people: [] };
+async function loadTags() {
+  tagData = await api("GET", "/api/tags?people=2000");
+  renderTagFilter();
+  $("taglist").replaceChildren(...[...tagData.topics, ...tagData.people]
+    .map((x) => el("option", { value: x.name })));
+  if ($("tm").open) renderTagList();
+}
+
+// Tag filter: type to find, tap to add or remove; posts must have every selected tag.
+function setTags(tags) { st.tags = tags; renderTagFilter(); load(true); }
+function tagMatches() {
+  const q = $("tagq").value.trim().toLowerCase();
+  const pool = [...tagData.topics.filter((x) => x.count > 0), ...tagData.people]
+    .filter((x) => !st.tags.includes(x.name));
+  if (!q) return [...pool.filter((x) => x.kind === "topic"),
+                  ...pool.filter((x) => x.kind === "person").slice(0, 15)];
+  // Names that start with the query first, then ones that contain it.
+  const hit = pool.filter((x) => x.name.toLowerCase().includes(q));
+  return [...hit.filter((x) => x.name.toLowerCase().replace(/^@/, "").startsWith(q.replace(/^@/, ""))),
+          ...hit.filter((x) => !x.name.toLowerCase().replace(/^@/, "").startsWith(q.replace(/^@/, "")))]
+    .slice(0, 40);
+}
+function renderTagFilter() {
+  const sel = st.tags.map((t) => {
+    const c = el("button", { className: "chip on", textContent: t + " ×",
+                             ariaLabel: "Remove filter " + t });
+    c.onclick = () => setTags(st.tags.filter((x) => x !== t));
+    return c;
+  });
+  if (st.tags.length > 1) {
+    const c = el("button", { className: "chip clear", textContent: "Clear all" });
+    c.onclick = () => setTags([]);
+    sel.push(c);
+  }
+  $("tagsel").replaceChildren(...sel);
+  const opts = tagMatches().map((x) => {
+    const c = el("button", { className: "chip" }, [x.name, el("small", { textContent: x.count })]);
+    c.onclick = () => { $("tagq").value = ""; setTags([...st.tags, x.name]); };
+    return c;
+  });
+  if (!opts.length && $("tagq").value.trim())
+    opts.push(el("span", { className: "chip none", textContent: "No matching tags" }));
+  $("tagopts").replaceChildren(...opts);
+}
+$("tagq").addEventListener("input", renderTagFilter);
+$("tagq").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    const m = tagMatches()[0];
+    if (m && $("tagq").value.trim()) { $("tagq").value = ""; setTags([...st.tags, m.name]); }
+  } else if (e.key === "Backspace" && !$("tagq").value && st.tags.length) {
+    setTags(st.tags.slice(0, -1));
+  }
+});
+
+// ----- tag manager -----
+function showErr(e) { $("tmerr").hidden = !e; $("tmerr").textContent = e ? e.message || e : ""; }
+function renderTagList() {
+  $("tlist").replaceChildren(...tagData.topics.map((x) => {
+    const ta = el("textarea", { rows: 2, value: x.instructions,
+      placeholder: x.default });
+    const save = el("button", { className: "btn", textContent: "Save question" });
+    save.onclick = () => api("POST", "/api/tags", { name: x.name, instructions: ta.value })
+      .then(() => { save.textContent = "Saved"; }).catch(showErr);
+    const rescore = el("button", { className: "btn", textContent: "Score all posts" });
+    rescore.onclick = () => startRun({ scope: "tag", tag: x.name });
+    const del = el("button", { className: "btn", textContent: "Delete" });
+    del.onclick = async () => {
+      if (!confirm(`Delete "${x.name}" from your list and from every post?`)) return;
+      await api("DELETE", `/api/tags/${enc(x.name)}`).catch(showErr);
+      loadTags();
+    };
+    const acts = x.unlisted
+      ? [el("button", { className: "btn", textContent: "Add to list",
+          onclick: () => api("POST", "/api/tags", { name: x.name }).then(loadTags) }), del]
+      : [save, rescore, del];
+    return el("div", { className: "trow" }, [
+      el("div", { className: "top" }, [
+        el("span", { className: "nm", textContent: x.name }),
+        el("span", { className: "ct2" }, [String(x.count).padStart(3, "0"),
+          el("small", { textContent: x.unlisted ? "posts // not listed" : "posts" })])]),
+      ...(x.unlisted ? [] : [ta]),
+      el("div", { className: "acts" }, acts),
+    ]);
+  }));
+}
+async function addListTag(name) {
+  await api("POST", "/api/tags", { name }).catch(showErr);
+  loadTags();
+}
+$("newtagbtn").onclick = () => { const v = $("newtag").value.trim(); if (v) { $("newtag").value = ""; addListTag(v); } };
+$("newtag").addEventListener("keydown", (e) => { if (e.key === "Enter") $("newtagbtn").click(); });
+$("suggbtn").onclick = async () => {
+  $("suggbtn").disabled = true; $("suggbtn").textContent = "Thinking...";
+  try {
+    const { tags } = await api("POST", "/api/tags/suggest");
+    $("sugg").replaceChildren(...tags.map((n) => {
+      const c = el("button", { className: "chip", textContent: "+ " + n });
+      c.onclick = () => { c.remove(); addListTag(n); };
+      return c;
+    }));
+    showErr(null);
+  } catch (e) { showErr(e); }
+  $("suggbtn").disabled = false; $("suggbtn").textContent = "Suggest tags from my posts";
+};
+
+let poll = null;
+async function refreshStatus() {
+  const s = await api("GET", "/api/tagging/status");
+  const key = s.backend === "haiku" ? "ANTHROPIC_API_KEY" : "OPENROUTER_API_KEY";
+  const kv = [
+    ["Engine", s.backend === "haiku" ? "Claude Haiku" : "Jev"],
+    ["State", s.running ? (s.stopping ? "Stopping" : "Running") : "Idle"],
+    ["Untagged", String(s.untagged)],
+    ["Key", s.has_key ? "Ready" : `Missing — set ${key}`],
+  ];
+  if (s.running) kv.splice(2, 0, ["Progress", `${s.done} / ${s.total}${s.errors ? ` // ${s.errors} failed` : ""}`]);
+  $("tmstatus").replaceChildren(...kv.flatMap(([k, v]) =>
+    [el("dt", { textContent: k }), el("dd", { textContent: v })]));
+  $("meter").hidden = !s.running;
+  $("meter").firstElementChild.style.width = s.total ? `${(100 * s.done / s.total).toFixed(1)}%` : "0";
+  $("runnew").textContent = `Tag ${s.untagged} new post${s.untagged === 1 ? "" : "s"}`;
+  $("runnew").disabled = s.running || !s.has_key || !s.untagged;
+  $("runall").disabled = s.running || !s.has_key;
+  $("runstop").hidden = !s.running;
+  if (!s.running && s.last_error) showErr(s.last_error);
+  if (s.running && !poll) poll = setInterval(refreshStatus, 1500);
+  if (!s.running && poll) { clearInterval(poll); poll = null; loadTags(); load(true); }
+}
+async function startRun(body) {
+  showErr(null);
+  try { await api("POST", "/api/tagging/run", body); } catch (e) { showErr(e); }
+  refreshStatus();
+}
+$("runnew").onclick = () => startRun({ scope: "new" });
+$("runall").onclick = () => {
+  if (confirm("Re-score every post against your tag list? Your own edits are kept.")) startRun({ scope: "all" });
+};
+$("runstop").onclick = () => api("POST", "/api/tagging/stop").then(refreshStatus);
+$("tagbtn").onclick = () => { showErr(null); renderTagList(); refreshStatus(); $("tm").showModal(); };
+$("tmx").onclick = () => $("tm").close();
+$("tm").addEventListener("click", (e) => { if (e.target === $("tm")) $("tm").close(); });
+
+let t;
+$("q").addEventListener("input", (e) => {
+  clearTimeout(t);
+  t = setTimeout(() => { st.q = e.target.value.trim(); load(true); }, 250);
+});
+$("more").onclick = () => load(false);
+
+(async () => {
+  await refreshCounts();
+  loadFolders();
+  loadTags();
+  load(true);
+})();
+</script>
+</body>
+</html>

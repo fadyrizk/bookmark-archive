@@ -1,0 +1,20 @@
+# Secrets
+.env
+.env.*
+*.key
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Personal data: SQLite DB, media, generated snapshot export
+data/
+snapshot/
+*.db
+*.db-*
+*.sqlite*
+
+# macOS
+.DS_Store
